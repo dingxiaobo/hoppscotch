@@ -88,7 +88,7 @@ jobs:
             const p = "src-tauri/tauri.conf.json"
             const config = JSON.parse(fs.readFileSync(p, "utf8"))
             config.bundle.createUpdaterArtifacts = false
-            // Skip the desktop package's vue-tsc step; the shared app code
+            // Skip the desktop package vue-tsc step; the shared app code
             // is already built by the selfhost-web step above.
             config.build.beforeBuildCommand = "pnpm exec vite build"
             if (config.plugins && config.plugins.updater) {
