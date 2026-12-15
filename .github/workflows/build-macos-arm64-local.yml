@@ -57,12 +57,10 @@ jobs:
           pnpm --filter @hoppscotch/js-sandbox build
           pnpm --filter @hoppscotch/codemirror-lang-graphql prepare
 
-      - name: Generate GraphQL schema and clients
-        env:
-          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+      - name: Generate GraphQL clients
         run: |
-          pnpm --filter hoppscotch-backend exec prisma generate
-          pnpm run gen-gql
+          # The backend GraphQL schema is committed under gql-gen/ so CI
+          # doesn't need to start Nest (or compile its native argon2 addon).
           pnpm --filter @hoppscotch/common gql-codegen
           pnpm --filter @hoppscotch/selfhost-web gql-codegen
 
