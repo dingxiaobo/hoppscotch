@@ -40,7 +40,8 @@
 <script setup lang="ts">
 import { useI18n } from "@composables/i18n"
 import { useToast } from "@composables/toast"
-import { ref } from "vue"
+import { getDefaultRequestName } from "@hoppscotch/data"
+import { ref, watch } from "vue"
 
 const toast = useToast()
 const t = useI18n()
@@ -61,7 +62,16 @@ const emit = defineEmits<{
   ): void
 }>()
 
-const editingName = ref("")
+const editingName = ref(getDefaultRequestName())
+
+watch(
+  () => props.show,
+  (show) => {
+    if (show) {
+      editingName.value = getDefaultRequestName()
+    }
+  }
+)
 
 const addRequest = () => {
   if (!editingName.value) {
