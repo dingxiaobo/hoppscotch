@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core"
 
 // Bind to the unified, process-wide store rather than the org-scoped
 // default `Store`. Desktop settings are machine-level configuration
-// (for example the "disable update checks" toggle), and the Tauri
+// (for example the zoom level), and the Tauri
 // shell reads them through its own `kernel/store.ts` wrapper at the
 // same physical path. Going through the org-scoped store would route
 // writes to a different file and the shell would never see them.

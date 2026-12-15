@@ -1109,18 +1109,12 @@ importers:
       '@tauri-apps/plugin-fs':
         specifier: 2.0.2
         version: 2.0.2
-      '@tauri-apps/plugin-process':
-        specifier: 2.2.0
-        version: 2.2.0
       '@tauri-apps/plugin-shell':
         specifier: 2.3.3
         version: 2.3.3
       '@tauri-apps/plugin-store':
         specifier: 2.4.1
         version: 2.4.1
-      '@tauri-apps/plugin-updater':
-        specifier: 2.9.0
-        version: 2.9.0
       fp-ts:
         specifier: 2.16.11
         version: 2.16.11
@@ -1834,7 +1828,7 @@ packages:
     version: 0.1.0
 
   '@CuriousCorrelation/plugin-relay@https://codeload.github.com/CuriousCorrelation/tauri-plugin-relay/tar.gz/4dacc5fcb09935eec1e9f796ae0b30b716a5eaea':
-    resolution: {gitHosted: true, integrity: sha512-3wfiaXxlp57z4D6IT/WLHQF8v6h8K8n82iRS7gv18Nh2JvqWr+q9Le01rnoJ1wZrEzuFO2+6MmBH3DrUVHCQ6g==, tarball: https://codeload.github.com/CuriousCorrelation/tauri-plugin-relay/tar.gz/4dacc5fcb09935eec1e9f796ae0b30b716a5eaea}
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/CuriousCorrelation/tauri-plugin-relay/tar.gz/4dacc5fcb09935eec1e9f796ae0b30b716a5eaea}
     version: 0.1.0
 
   '@acemir/cssom@0.9.31':
@@ -6082,17 +6076,11 @@ packages:
   '@tauri-apps/plugin-fs@2.0.2':
     resolution: {integrity: sha512-4YZaX2j7ta81M5/DL8aN10kTnpUkEpkPo1FTYPT8Dd0ImHe3azM8i8MrtjrDGoyBYLPO3zFv7df/mSCYF8oA0Q==}
 
-  '@tauri-apps/plugin-process@2.2.0':
-    resolution: {integrity: sha512-uypN2Crmyop9z+KRJr3zl71OyVFgTuvHFjsJ0UxxQ/J5212jVa5w4nPEYjIewcn8bUEXacRebwE6F7owgrbhSw==}
-
   '@tauri-apps/plugin-shell@2.3.3':
     resolution: {integrity: sha512-Xod+pRcFxmOWFWEnqH5yZcA7qwAMuaaDkMR1Sply+F8VfBj++CGnj2xf5UoialmjZ2Cvd8qrvSCbU+7GgNVsKQ==}
 
   '@tauri-apps/plugin-store@2.4.1':
     resolution: {integrity: sha512-ckGSEzZ5Ii4Hf2D5x25Oqnm2Zf9MfDWAzR+volY0z/OOBz6aucPKEY0F649JvQ0Vupku6UJo7ugpGRDOFOunkA==}
-
-  '@tauri-apps/plugin-updater@2.9.0':
-    resolution: {integrity: sha512-j++sgY8XpeDvzImTrzWA08OqqGqgkNyxczLD7FjNJJx/uXxMZFz5nDcfkyoI/rCjYuj2101Tci/r/HFmOmoxCg==}
 
   '@tokenizer/inflate@0.4.1':
     resolution: {integrity: sha512-2mAv+8pkG6GIZiF1kNg1jAjh27IDxEPKwdGul3snfztFerfPGI1LjDezZp3i7BElXompqEtPmoPx6c2wgtWsOA==}
@@ -19847,19 +19835,11 @@ snapshots:
     dependencies:
       '@tauri-apps/api': 2.9.1
 
-  '@tauri-apps/plugin-process@2.2.0':
-    dependencies:
-      '@tauri-apps/api': 2.9.1
-
   '@tauri-apps/plugin-shell@2.3.3':
     dependencies:
       '@tauri-apps/api': 2.9.1
 
   '@tauri-apps/plugin-store@2.4.1':
-    dependencies:
-      '@tauri-apps/api': 2.9.1
-
-  '@tauri-apps/plugin-updater@2.9.0':
     dependencies:
       '@tauri-apps/api': 2.9.1
 

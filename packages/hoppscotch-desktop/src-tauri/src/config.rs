@@ -346,7 +346,6 @@ mod tests {
         // TS pushes the full `DESKTOP_SETTINGS_SCHEMA` so extras must drop.
         let json = r#"{
             "connectionTimeoutMs": 30000,
-            "disableUpdateNotifications": true,
             "zoomLevel": 1.25
         }"#;
         let cfg: DesktopConfig = serde_json::from_str(json).unwrap();

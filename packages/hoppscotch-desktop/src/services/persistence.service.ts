@@ -9,10 +9,6 @@ import {
   DESKTOP_SETTINGS_STORE_NAMESPACE,
   type DesktopSettings,
 } from "@hoppscotch/common/platform/desktop-settings"
-import {
-  UPDATE_STATE_SCHEMA,
-  UPDATE_STATE_STORE_KEY,
-} from "@hoppscotch/common/platform/update-state"
 import type { Instance } from "@hoppscotch/common/platform/instance"
 import { Log } from "@hoppscotch/common/kernel/log"
 
@@ -21,7 +17,6 @@ import {
   createStoreResource,
   type StoreResource,
 } from "~/kernel/store-resource"
-import type { UpdateState } from "~/types"
 
 const LOG_TAG = "persistence"
 
@@ -31,7 +26,6 @@ const LOG_TAG = "persistence"
 export const STORE_NAMESPACE = DESKTOP_SETTINGS_STORE_NAMESPACE
 
 export const STORE_KEYS = {
-  UPDATE_STATE: UPDATE_STATE_STORE_KEY,
   CONNECTION_STATE: "connectionState",
   RECENT_INSTANCES: "recentInstances",
   INSTANCE_AUTH_FAILURE: "instanceAuthFailure",
@@ -84,7 +78,6 @@ export type { DesktopSettings }
 // is the only reader and no new code should produce this form. Once
 // the migration is retired this type can be dropped entirely.
 interface LegacyPortableSettings {
-  disableUpdateNotifications: boolean
   autoSkipWelcome: boolean
 }
 
@@ -122,7 +115,7 @@ const migrations: Migration[] = [
       // coerces to "1" so every migration reruns from scratch. In both
       // cases, blindly running the legacy carry-forward would
       // overwrite any user-set v2 fields with
-      // `disableUpdateNotifications` plus schema defaults, undoing the
+      // legacy portable values plus schema defaults, undoing the
       // user's work.
       //
       // Three reachable cases here, each handled explicitly. A `Left`
@@ -169,7 +162,6 @@ const migrations: Migration[] = [
       // abort the full persistence init. Falling back to a fresh
       // defaults parse keeps the migration progressing on bad data.
       const parsed = DESKTOP_SETTINGS_SCHEMA.safeParse({
-        disableUpdateNotifications: legacy?.disableUpdateNotifications,
         autoSkipWelcome: legacy?.autoSkipWelcome,
       })
       const migrated = parsed.success
@@ -217,7 +209,6 @@ export class DesktopPersistenceService {
   private static instance: DesktopPersistenceService
 
   readonly desktopSettings: StoreResource<DesktopSettings>
-  readonly updateState: StoreResource<UpdateState | null>
   readonly connectionState: StoreResource<PersistedConnectionState | null>
   readonly recentInstances: StoreResource<Instance[]>
   // Cross-context record of the last instance whose auth flow failed.
@@ -236,12 +227,6 @@ export class DesktopPersistenceService {
       STORE_KEYS.DESKTOP_SETTINGS,
       DESKTOP_SETTINGS_SCHEMA,
       () => DESKTOP_SETTINGS_SCHEMA.parse({})
-    )
-    this.updateState = createStoreResource(
-      STORE_NAMESPACE,
-      STORE_KEYS.UPDATE_STATE,
-      UPDATE_STATE_SCHEMA.nullable(),
-      () => null
     )
     this.connectionState = createStoreResource(
       STORE_NAMESPACE,
