@@ -1,72 +1,30 @@
 import { nextTick, ref, watch } from "vue"
-import { emit, listen } from "@tauri-apps/api/event"
 import { createHoppApp } from "@hoppscotch/common"
-import { useSettingStatic } from "@hoppscotch/common/composables/settings"
-import { useDesktopSettings } from "@hoppscotch/common/composables/desktop-settings"
-import { resolvePressedKey } from "@hoppscotch/common/helpers/keybindings"
-import { getKeyboardLayoutStrategy } from "@hoppscotch/common/helpers/keyboard-strategy"
 import { getKernelMode } from "@hoppscotch/kernel"
 
-import { def as stdBackendDef } from "@hoppscotch/common/platform/std/backend"
-// Platform imports
-import { def as webAuth } from "@app/platform/auth/web"
-
-import { def as desktopAuth } from "@app/platform/auth/desktop"
+// Platform imports (local-only build: no Hoppscotch account / cloud backend)
+import { def as localAuth } from "@app/platform/auth/local"
 
 // Std platform
 import { def as webInstance } from "@app/platform/instance/web"
-import { def as desktopInstance } from "@app/platform/instance/desktop"
-import { stdFooterItems } from "@hoppscotch/common/platform/std/ui/footerItem"
+import { localBackend } from "@app/platform/backend/local"
 import { stdSupportOptionItems } from "@hoppscotch/common/platform/std/ui/supportOptionsItem"
-import { InfraPlatform } from "@app/platform/infra/infra.platform"
-import { historySyncDef } from "@app/platform/history/sync"
 import { kernelIO } from "@hoppscotch/common/platform/std/kernel-io"
-import { HeaderDownloadableLinksService } from "@app/services/headerDownloadableLinks.service"
-
-import DesktopSettingsSection from "@hoppscotch/common/components/settings/Desktop.vue"
-import { useDesktopZoomEffect } from "@hoppscotch/common/composables/desktop-zoom"
 
 // Std interceptors
-import { NativeKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/native"
-import { AgentKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/agent"
-import { ProxyKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/proxy"
-import { ExtensionKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/extension"
 import { BrowserKernelInterceptorService } from "@hoppscotch/common/platform/std/kernel-interceptors/browser"
-
-const PLATFORM_CONFIG = {
-  web: {
-    auth: webAuth,
-    instance: webInstance,
-    interceptors: [
-      BrowserKernelInterceptorService,
-      ProxyKernelInterceptorService,
-      AgentKernelInterceptorService,
-      ExtensionKernelInterceptorService,
-    ],
-    defaultInterceptor: "browser",
-    menuItems: stdFooterItems,
-    supportItems: stdSupportOptionItems,
-    cookiesEnabled: false,
-  },
-
-  desktop: {
-    auth: desktopAuth,
-    instance: desktopInstance,
-    interceptors: [
-      NativeKernelInterceptorService,
-      ProxyKernelInterceptorService,
-    ],
-    defaultInterceptor: "native",
-    menuItems: stdFooterItems,
-    supportItems: stdSupportOptionItems,
-    cookiesEnabled: true,
-  },
-}
 
 const headerPaddingLeft = ref("0px")
 const headerPaddingTop = ref("0px")
 
-function setupDesktopUI() {
+async function setupDesktopUI() {
+  const [{ emit, listen }, { useSettingStatic }, { useDesktopSettings }] =
+    await Promise.all([
+      import("@tauri-apps/api/event"),
+      import("@hoppscotch/common/composables/settings"),
+      import("@hoppscotch/common/composables/desktop-settings"),
+    ])
+
   // Hydrate the keyboard-layout-strategy holder at desktop bootstrap.
   // The composable's first call triggers loadInitial, which reads the
   // persisted strategy from tauri-plugin-store and writes it into the
@@ -132,47 +90,59 @@ function isTextInput(target: EventTarget | null): boolean {
 
 async function initApp() {
   const platform = getKernelMode()
-  const config = PLATFORM_CONFIG[platform]
+
+  let instanceDef = webInstance
+  let interceptorServices: any[] = [BrowserKernelInterceptorService]
+  let defaultInterceptor = "browser"
+  let cookiesEnabled = false
+  let additionalSettingsSections: any[] | undefined = undefined
 
   if (platform === "desktop") {
-    setupDesktopUI()
+    const [
+      desktopInstanceModule,
+      nativeInterceptorModule,
+      desktopSectionModule,
+      desktopZoomModule,
+    ] = await Promise.all([
+      import("@app/platform/instance/desktop"),
+      import("@hoppscotch/common/platform/std/kernel-interceptors/native"),
+      import("@hoppscotch/common/components/settings/Desktop.vue"),
+      import("@hoppscotch/common/composables/desktop-zoom"),
+    ])
+
+    instanceDef = desktopInstanceModule.def
+    interceptorServices = [
+      nativeInterceptorModule.NativeKernelInterceptorService,
+    ]
+    defaultInterceptor = "native"
+    cookiesEnabled = true
+    additionalSettingsSections = [desktopSectionModule.default]
+
+    await setupDesktopUI()
     // Apply the persisted zoom to this window and keep it in sync with
     // the store. The launcher window runs its own copy of this watcher
     // from `hoppscotch-desktop/src/main.ts`, and the store is the shared
     // source of truth between the two.
-    useDesktopZoomEffect()
+    desktopZoomModule.useDesktopZoomEffect()
   }
 
   await createHoppApp("#app", {
     ui: {
-      additionalFooterMenuItems: config.menuItems,
-      additionalSupportOptionsMenuItems: config.supportItems,
-      // Desktop-only. Renders the "Desktop" block in the shared settings
-      // page. The component lives in common so every shell that builds a
-      // Tauri desktop target can register it the same way. Web builds pass
-      // `undefined` here and the settings page renders without the block.
-      additionalSettingsSections:
-        platform === "desktop" ? [DesktopSettingsSection] : undefined,
+      additionalSupportOptionsMenuItems: stdSupportOptionItems,
+      additionalSettingsSections,
       appHeader: {
         paddingLeft: headerPaddingLeft,
         paddingTop: headerPaddingTop,
       },
     },
 
-    auth: config.auth,
+    auth: localAuth,
     kernelIO,
-    instance: config.instance,
-
-    // The history-enabled toggle is a self-host-only infra-config; inject the
-    // documents the shared sync layer feature-detects rather than baking them
-    // into common.
-    sync: {
-      history: historySyncDef,
-    },
+    instance: instanceDef,
 
     kernelInterceptors: {
-      default: config.defaultInterceptor,
-      interceptors: config.interceptors.map((service) => ({
+      default: defaultInterceptor,
+      interceptors: interceptorServices.map((service) => ({
         type: "service" as const,
         service,
       })),
@@ -181,7 +151,7 @@ async function initApp() {
     platformFeatureFlags: {
       exportAsGIST: false,
       hasTelemetry: false,
-      cookiesEnabled: config.cookiesEnabled,
+      cookiesEnabled,
       promptAsUsingCookies: false,
       hasCookieBasedAuth: platform === "web",
     },
@@ -189,13 +159,17 @@ async function initApp() {
       collectionImportSizeLimit: 50,
     },
 
-    infra: InfraPlatform,
-    backend: stdBackendDef,
-    additionalLinks: [HeaderDownloadableLinksService],
+    backend: localBackend,
     addedServices: [],
   })
 
   if (platform === "desktop") {
+    const [{ emit }, { resolvePressedKey }, { getKeyboardLayoutStrategy }] =
+      await Promise.all([
+        import("@tauri-apps/api/event"),
+        import("@hoppscotch/common/helpers/keybindings"),
+        import("@hoppscotch/common/helpers/keyboard-strategy"),
+      ])
     const ALLOWED_DROP_SELECTORS = [
       '[draggable="true"]',
       ".draggable-content",

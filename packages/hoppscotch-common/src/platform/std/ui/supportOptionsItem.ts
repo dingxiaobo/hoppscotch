@@ -1,4 +1,3 @@
-import { invokeAction } from "~/helpers/actions"
 import { HoppSupportOptionsMenuItem } from "~/platform/ui"
 import IconBook from "~icons/lucide/book"
 import IconGift from "~icons/lucide/gift"
@@ -6,7 +5,6 @@ import IconZap from "~icons/lucide/zap"
 import IconGitHub from "~icons/lucide/github"
 import IconTwitter from "~icons/brands/twitter"
 import IconDiscord from "~icons/brands/discord"
-import IconUserPlus from "~icons/lucide/user-plus"
 
 export const documentation: HoppSupportOptionsMenuItem = {
   id: "documentation",
@@ -76,25 +74,11 @@ export const twitter: HoppSupportOptionsMenuItem = {
   },
 }
 
-export const invite: HoppSupportOptionsMenuItem = {
-  id: "invite",
-  text: (t) => t("app.invite"),
-  subtitle: (t) => t("shortcut.miscellaneous.invite"),
-  icon: IconUserPlus,
-  action: {
-    type: "custom",
-    do() {
-      invokeAction("modals.share.toggle")
-    },
-  },
-}
-
 export const stdSupportOptionItems: HoppSupportOptionsMenuItem[] = [
   documentation,
   shortcuts,
   changelog,
   github,
-  invite,
   discord,
   twitter,
 ]

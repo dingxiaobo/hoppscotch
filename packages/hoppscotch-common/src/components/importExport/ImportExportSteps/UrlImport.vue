@@ -69,11 +69,9 @@ import * as O from "fp-ts/Option"
 import { computed, ref, watch } from "vue"
 import { useToast } from "~/composables/toast"
 import { parseBodyAsJSONOrYAML } from "~/helpers/functional/json"
-import { ProxyKernelInterceptorService } from "~/platform/std/kernel-interceptors/proxy"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
 
 const interceptorService = useService(KernelInterceptorService)
-const proxyInterceptorService = useService(ProxyKernelInterceptorService)
 
 const t = useI18n()
 const toast = useToast()
@@ -145,34 +143,7 @@ const urlFetchLogic =
   }
 
 const retryWithProxy = async () => {
-  isFetchingUrl.value = true
-
-  try {
-    // Store the current interceptor to restore later
-    const previousInterceptorId = interceptorService.getCurrentId()
-
-    // Switch to proxy interceptor
-    interceptorService.setActive(proxyInterceptorService.id)
-
-    // Retry the request with proxy
-    const res = await urlFetchLogic(inputChooseGistToImportFrom.value)
-
-    // Restore previous interceptor
-    if (previousInterceptorId) {
-      interceptorService.setActive(previousInterceptorId)
-    }
-
-    if (E.isRight(res)) {
-      showCorsError.value = false
-      emit("importFromURL", res.right)
-    } else {
-      toast.error(t("import.failed"))
-    }
-  } catch (_error) {
-    toast.error(t("import.failed"))
-  } finally {
-    isFetchingUrl.value = false
-  }
+  await fetchUrlData()
 }
 
 async function fetchUrlData() {

@@ -20,6 +20,7 @@ import {
   objHasProperty,
 } from "~/helpers/functional/object"
 import { getDefaultRESTRequest } from "../rest/default"
+import { getDefaultRequestName } from "@hoppscotch/data"
 import { getBody, getFArgumentMultipartData } from "./sub_helpers/body"
 import { getMethod } from "./sub_helpers/method"
 import {
@@ -263,7 +264,7 @@ export const parseCurlCommand = (curlCommand: string) => {
   )
 
   return makeRESTRequest({
-    name: defaultRESTReq.name,
+    name: getDefaultRequestName(),
     endpoint: urlString,
     method: (method || defaultRESTReq.method).toUpperCase(),
     params: queries ?? defaultRESTReq.params,

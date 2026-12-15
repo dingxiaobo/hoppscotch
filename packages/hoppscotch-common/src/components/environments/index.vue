@@ -20,14 +20,6 @@
       v-show="isPersonalEnvironmentType"
       @select-environment="handleEnvironmentChange"
     />
-    <EnvironmentsTeams
-      v-show="environmentType.type === 'team-environments'"
-      :team="environmentType.selectedTeam"
-      :team-environments="teamEnvironmentList"
-      :loading="loading"
-      :adapter-error="adapterError"
-      @select-environment="handleEnvironmentChange"
-    />
     <EnvironmentsMyDetails
       :show="showModalDetails"
       :action="action"

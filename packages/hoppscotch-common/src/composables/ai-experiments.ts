@@ -1,6 +1,4 @@
-import { computed, Ref, ref, watch } from "vue"
-import { useEventListener } from "@vueuse/core"
-import { useService } from "dioc/vue"
+import { computed, Ref, ref } from "vue"
 import { useReadonlyStream } from "./stream"
 import { platform } from "~/platform"
 import { useSetting } from "./settings"
@@ -9,7 +7,6 @@ import { useToast } from "@composables/toast"
 import { useI18n } from "@composables/i18n"
 import * as E from "fp-ts/Either"
 import { invokeAction } from "~/helpers/actions"
-import { AIChatService } from "~/services/ai-chat.service"
 
 export const useRequestNameGeneration = (targetNameRef: Ref<string>) => {
   const toast = useToast()
@@ -118,35 +115,8 @@ export const useAIExperiments = (capability?: AIExperimentsCapability) => {
  */
 export const useAIExperimentsSupport = () => {
   const ai = platform.experiments?.aiExperiments
-  const chat = useService(AIChatService)
-  const ENABLE_AI_EXPERIMENTS = useSetting("ENABLE_AI_EXPERIMENTS")
-  const currentUser = useReadonlyStream(
-    platform.auth.getCurrentUserStream(),
-    platform.auth.getCurrentUser()
-  )
 
-  // The assistant skips its lookup while AI is off; this still needs it.
-  const lookUp = () => {
-    if (
-      currentUser.value &&
-      !ENABLE_AI_EXPERIMENTS.value &&
-      !chat.availabilityKnown.value
-    )
-      void chat.loadAvailability()
-  }
-  watch(currentUser, lookUp, { immediate: true })
-  // A failed lookup would hide the setting; ask again when the user is back.
-  useEventListener(window, ["focus", "online"], lookUp)
-
-  const offersOtherAI = !!(
-    ai?.generateRequestName ||
-    ai?.modifyRequestBody ||
-    ai?.modifyPreRequestScript ||
-    ai?.modifyTestScript
-  )
-  return computed(
-    () => !!ai?.enableAIExperiments && (offersOtherAI || chat.available.value)
-  )
+  return computed(() => !!ai?.enableAIExperiments)
 }
 
 export const useModifyRequestBody = (

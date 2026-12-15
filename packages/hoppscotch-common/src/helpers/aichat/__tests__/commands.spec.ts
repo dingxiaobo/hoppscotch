@@ -90,6 +90,7 @@ describe("toRawKeyValueLines", () => {
 describe("runChatCommand rename", () => {
   const req = () => ({
     ...getDefaultRESTRequest(),
+    name: "Untitled",
     headers: [{ key: "X-Old", value: "v", active: true, description: "" }],
   })
 

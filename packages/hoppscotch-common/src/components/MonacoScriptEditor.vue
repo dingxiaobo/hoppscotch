@@ -11,12 +11,12 @@
 <script setup lang="ts">
 import { VueMonacoEditor } from "@guolao/vue-monaco-editor"
 import { watchDebounced } from "@vueuse/core"
-import * as monaco from "monaco-editor"
+import { ensureMonacoConfigured, monaco } from "~/helpers/monaco"
 import { v4 as uuidv4 } from "uuid"
 import { computed, onMounted, onUnmounted, ref } from "vue"
 
 import { useColorMode } from "~/composables/theming"
-import { MODULE_PREFIX } from "@hoppscotch/js-sandbox/scripting"
+import { MODULE_PREFIX } from "~/helpers/scripting"
 
 // Import type definitions as raw strings
 import postRequestTypes from "~/types/post-request.d.ts?raw"
@@ -34,17 +34,17 @@ const props = withDefaults(
   }
 )
 
+ensureMonacoConfigured()
+
 const theme = useColorMode()
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: string): void
 }>()
 
-const editorModel = ref<monaco.editor.ITextModel | null>(null)
+const editorModel = ref<any>(null)
 
-const MONACO_EDITOR_OPTIONS = computed<
-  Readonly<monaco.editor.IStandaloneEditorConstructionOptions>
->(() => ({
+const MONACO_EDITOR_OPTIONS = computed(() => ({
   automaticLayout: true,
   formatOnType: !props.readOnly,
   formatOnPaste: !props.readOnly,
@@ -61,10 +61,10 @@ const dynamicImportRegex = /import\(\s*["']([^"']+)["']\s*\)/g
 
 const typeDefCache = new Map<string, string>()
 
-const extraLibRefs = new Map<string, monaco.IDisposable>()
+const extraLibRefs = new Map<string, any>()
 
 // Track context-specific type definition for this editor instance
-const contextTypeDefRef = ref<monaco.IDisposable | null>(null)
+const contextTypeDefRef = ref<any | null>(null)
 
 const ensureCompilerOptions = (() => {
   let applied = false

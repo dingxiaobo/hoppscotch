@@ -55,7 +55,7 @@
     </div>
     <div class="flex flex-1 border-b border-dividerLight">
       <div class="w-2/3 border-r border-dividerLight h-full relative">
-        <MonacoScriptEditor
+        <component :is="MonacoScriptEditor"
           v-if="EXPERIMENTAL_SCRIPTING_SANDBOX && props.isActive"
           v-model="testScript"
           :is-active="props.isActive"
@@ -115,14 +115,14 @@ import { useCodemirror } from "@composables/codemirror"
 import { useI18n } from "@composables/i18n"
 import { useVModel } from "@vueuse/core"
 import { useService } from "dioc/vue"
-import { computed, reactive, ref } from "vue"
+import { computed, defineAsyncComponent, reactive, ref } from "vue"
 import { useAIExperiments } from "~/composables/ai-experiments"
 import { useNestedSetting, useSetting } from "~/composables/settings"
 import { useReadonlyStream } from "~/composables/stream"
 import { invokeAction } from "~/helpers/actions"
 import completer from "~/helpers/editor/completion/testScript"
 import linter from "~/helpers/editor/linting/testScript"
-import { hasActualScript } from "@hoppscotch/js-sandbox/scripting"
+import { hasActualScript } from "~/helpers/scripting"
 import testSnippets from "~/helpers/testSnippets"
 import { HoppInheritedProperty } from "~/helpers/types/HoppInheritedProperties"
 import { toggleNestedSetting } from "~/newstore/settings"
@@ -144,6 +144,10 @@ const props = defineProps<{
 
 const emit = defineEmits(["update:modelValue"])
 const testScript = useVModel(props, "modelValue", emit)
+
+const MonacoScriptEditor = defineAsyncComponent(
+  () => import("~/components/MonacoScriptEditor.vue")
+)
 
 const showInheritedModal = ref(false)
 

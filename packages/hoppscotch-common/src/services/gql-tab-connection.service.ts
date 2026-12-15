@@ -59,7 +59,7 @@ import {
   updateEnvsAfterTestScript,
 } from "~/helpers/RequestRunner"
 import { SandboxTestResult } from "@hoppscotch/js-sandbox"
-import { hasActualScript } from "@hoppscotch/js-sandbox/scripting"
+import { hasActualScript } from "~/helpers/scripting"
 import { HoppTestResult } from "~/helpers/types/HoppTestResult"
 import type { Environment } from "@hoppscotch/data"
 import type { HoppInheritedProperty } from "~/helpers/types/HoppInheritedProperties"

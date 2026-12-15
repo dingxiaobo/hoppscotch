@@ -1,0 +1,108 @@
+name: Build Local macOS arm64
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  WEB_PATH: ${{ github.workspace }}/packages/hoppscotch-selfhost-web
+  DESKTOP_PATH: ${{ github.workspace }}/packages/hoppscotch-desktop
+  BUNDLER_PATH: ${{ github.workspace }}/packages/hoppscotch-desktop/crates/webapp-bundler
+
+jobs:
+  build-macos-arm64:
+    runs-on: macos-14
+    if: github.repository == 'dingxiaobo/hoppscotch'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/hoppscotch-desktop/crates/webapp-bundler/target
+            packages/hoppscotch-desktop/src-tauri/target
+          key: ${{ runner.os }}-cargo-macos-arm64-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build workspace packages
+        run: |
+          pnpm --filter @hoppscotch/data build
+          pnpm --filter @hoppscotch/kernel build
+          pnpm --filter @hoppscotch/js-sandbox build
+          pnpm --filter @hoppscotch/codemirror-lang-graphql prepare
+
+      - name: Generate GraphQL schema and clients
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+        run: |
+          pnpm --filter hoppscotch-backend exec prisma generate
+          pnpm run gen-gql
+          pnpm --filter @hoppscotch/common gql-codegen
+          pnpm --filter @hoppscotch/selfhost-web gql-codegen
+
+      - name: Build web app
+        env:
+          HOPP_SOURCEMAP: "false"
+        run: pnpm --filter @hoppscotch/selfhost-web build
+
+      - name: Build webapp bundle
+        run: |
+          cargo build --release --manifest-path "$BUNDLER_PATH/Cargo.toml"
+          "$BUNDLER_PATH/target/release/webapp-bundler" \
+            --input "$WEB_PATH/dist" \
+            --output "$DESKTOP_PATH/bundle.zip" \
+            --manifest "$DESKTOP_PATH/manifest.json"
+
+      - name: Build macOS arm64 app (unsigned)
+        working-directory: ${{ env.DESKTOP_PATH }}
+        env:
+          CI: "true"
+        run: |
+          # Keep this local-only build free of updater signing requirements.
+          node -e '
+            const fs = require("fs")
+            const p = "src-tauri/tauri.conf.json"
+            const config = JSON.parse(fs.readFileSync(p, "utf8"))
+            config.bundle.createUpdaterArtifacts = false
+            fs.writeFileSync(p, JSON.stringify(config, null, 2))
+          '
+          pnpm exec tauri build --target aarch64-apple-darwin -b dmg
+
+      - name: Prepare artifact
+        run: |
+          mkdir -p dist
+          cp "$DESKTOP_PATH"/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg \
+            dist/Hoppscotch_SelfHost_mac_aarch64.dmg
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hoppscotch-local-macos-arm64
+          path: dist/Hoppscotch_SelfHost_mac_aarch64.dmg
+          if-no-files-found: error

@@ -87,7 +87,7 @@
               >
                 <div class="flex flex-col flex-1">
                   <div class="h-64 overflow-hidden relative">
-                    <MonacoScriptEditor
+                    <component :is="MonacoScriptEditor"
                       v-if="
                         EXPERIMENTAL_SCRIPTING_SANDBOX &&
                         activeTab === 'scripts' &&
@@ -115,7 +115,7 @@
                   <div
                     class="h-64 border-b border-dividerLight overflow-hidden relative"
                   >
-                    <MonacoScriptEditor
+                    <component :is="MonacoScriptEditor"
                       v-if="
                         EXPERIMENTAL_SCRIPTING_SANDBOX &&
                         activeTab === 'scripts' &&
@@ -218,9 +218,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue"
+import { computed, defineAsyncComponent, reactive, ref, watch } from "vue"
 import { refAutoReset, useVModel } from "@vueuse/core"
 import { clone } from "lodash-es"
+const MonacoScriptEditor = defineAsyncComponent(
+  () => import("~/components/MonacoScriptEditor.vue")
+)
+
 import { useCodemirror } from "@composables/codemirror"
 import { useI18n } from "@composables/i18n"
 import { useSetting } from "~/composables/settings"
@@ -246,7 +250,7 @@ import {
   HoppRESTHeaders,
   GQLHeader,
 } from "@hoppscotch/data"
-import { hasActualScript } from "@hoppscotch/js-sandbox/scripting"
+import { hasActualScript } from "~/helpers/scripting"
 import { HoppInheritedProperty } from "~/helpers/types/HoppInheritedProperties"
 import { PersistenceService } from "~/services/persistence"
 

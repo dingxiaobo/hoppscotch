@@ -107,7 +107,7 @@ import {
   HoppGQLResponseOriginalRequest,
 } from "@hoppscotch/data"
 import { useVModel } from "@vueuse/core"
-import { hasActualScript } from "@hoppscotch/js-sandbox/scripting"
+import { hasActualScript } from "~/helpers/scripting"
 import * as gql from "graphql"
 import { clone, cloneDeep } from "lodash-es"
 import { computed, watch } from "vue"

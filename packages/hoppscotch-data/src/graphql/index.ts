@@ -1,6 +1,7 @@
 import { InferredEntity, createVersionedEntity } from "verzod"
 import { z } from "zod"
 import { generateUniqueRefId } from "../utils/collection"
+import { getDefaultRequestName } from "../utils/request-name"
 import V1_VERSION from "./v/1"
 import V2_VERSION from "./v/2"
 import V3_VERSION from "./v/3"
@@ -66,7 +67,7 @@ query Request {
 export function getDefaultGQLRequest(): HoppGQLRequest {
   return {
     v: GQL_REQ_SCHEMA_VERSION,
-    name: "Untitled",
+    name: getDefaultRequestName(),
     url: "https://echo.hoppscotch.io/graphql",
     headers: [],
     variables: `

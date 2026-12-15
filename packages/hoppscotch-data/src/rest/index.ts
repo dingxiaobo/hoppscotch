@@ -5,6 +5,7 @@ import { createVersionedEntity, InferredEntity } from "verzod"
 import { z } from "zod"
 
 import { lodashIsEqualEq, mapThenEq, undefinedEq } from "../utils/eq"
+import { getDefaultRequestName } from "../utils/request-name"
 
 import V0_VERSION from "./v/0"
 import V1_VERSION from "./v/1"
@@ -254,7 +255,7 @@ export function getDefaultRESTRequest(): HoppRESTRequest {
   return {
     v: RESTReqSchemaVersion,
     endpoint: "https://echo.hoppscotch.io",
-    name: "Untitled",
+    name: getDefaultRequestName(),
     params: [],
     headers: [],
     method: "GET",

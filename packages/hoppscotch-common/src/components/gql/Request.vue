@@ -68,17 +68,6 @@
                     }
                   "
                 />
-                <hr />
-                <HoppSmartItem
-                  :label="t('request.share_request')"
-                  :icon="IconShare2"
-                  @click="
-                    () => {
-                      shareRequest()
-                      hide()
-                    }
-                  "
-                />
               </div>
             </template>
           </tippy>
@@ -97,12 +86,9 @@
 <script setup lang="ts">
 import { platform } from "~/platform"
 import { useI18n } from "@composables/i18n"
-import { useReadonlyStream } from "@composables/stream"
 import { useToast } from "@composables/toast"
-import { computed, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import { useVModel } from "@vueuse/core"
-import * as E from "fp-ts/Either"
-import { getTeamRequestSaveErrorMessage } from "~/helpers/error-messages"
 import { GQLTabConnectionService } from "~/services/gql-tab-connection.service"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
 import { InspectionService } from "~/services/inspection"
@@ -113,12 +99,11 @@ import { HoppTab } from "~/services/tab"
 import { HoppGQLRequestDocument } from "~/helpers/tab/document"
 import { getPlatformSpecialKey as getSpecialKey } from "~/helpers/platformutils"
 import { editRESTRequest } from "~/newstore/collections"
-import { updateTeamRequest } from "~/helpers/backend/mutations/TeamRequest"
 import IconSave from "~icons/lucide/save"
 import IconChevronDown from "~icons/lucide/chevron-down"
 import IconFolderPlus from "~icons/lucide/folder-plus"
-import IconShare2 from "~icons/lucide/share-2"
 import { useSetting } from "~/composables/settings"
+import { getUpdatedRequestTitle } from "~/helpers/request-title"
 
 const t = useI18n()
 const toast = useToast()
@@ -154,6 +139,21 @@ const url = computed({
     tab.value.document.request.url = value
   },
 })
+
+// Keep auto-generated request titles in sync with the URL path
+watch(
+  () => tab.value.document.request.url,
+  (newUrl, oldUrl) => {
+    const request = tab.value.document.request
+    const updatedTitle = getUpdatedRequestTitle({
+      currentTitle: request.name,
+      previousUrl: oldUrl,
+      nextUrl: newUrl,
+    })
+
+    if (updatedTitle !== null) request.name = updatedTitle
+  }
+)
 
 const urlResults = inspectionService.getResultViewFor(
   tab.value.id,
@@ -215,44 +215,8 @@ const saveRequest = () => {
     })
 
     toast.success(`${t("request.saved")}`)
-  } else if (saveCtx.originLocation === "team-collection") {
-    const req = tab.value.document.request
-
-    platform.analytics?.logEvent({
-      type: "HOPP_SAVE_REQUEST",
-      platform: "gql",
-      createdNow: false,
-      workspaceType: "team",
-    })
-
-    updateTeamRequest(saveCtx.requestID, {
-      request: JSON.stringify(req),
-      title: req.name,
-    })().then((result) => {
-      if (E.isLeft(result)) {
-        toast.error(t(getTeamRequestSaveErrorMessage(result.left)))
-      } else {
-        tab.value.document.isDirty = false
-        toast.success(`${t("request.saved")}`)
-      }
-    })
   } else {
     showSaveRequestModal.value = true
-  }
-}
-
-const currentUser = useReadonlyStream(
-  platform.auth.getCurrentUserStream(),
-  platform.auth.getCurrentUser()
-)
-
-const shareRequest = () => {
-  if (currentUser.value) {
-    invokeAction("share.request", {
-      request: tab.value.document.request,
-    })
-  } else {
-    invokeAction("modals.login.toggle")
   }
 }
 

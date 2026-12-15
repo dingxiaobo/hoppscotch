@@ -12,7 +12,6 @@
           class="no-splitter min-w-0 flex-1"
           :dbl-click-splitter="false"
           :horizontal="!mdAndLarger"
-          :inert="workspaceOverlayActive"
         >
           <Pane
             style="width: auto; height: auto"
@@ -41,15 +40,6 @@
             </Splitpanes>
           </Pane>
         </Splitpanes>
-        <!-- Hidden, not unmounted: the assistant clears its session on logout. -->
-        <div v-if="hasAIChat" v-show="!workspaceOverlayActive" class="contents">
-          <AichatAssistant />
-        </div>
-        <component
-          :is="workspaceOverlayComponent"
-          v-if="workspaceOverlayComponent"
-          @update:active="workspaceOverlayActive = $event"
-        />
       </Pane>
       <Pane v-if="mdAndLarger" style="height: auto">
         <AppFooter />
@@ -87,28 +77,15 @@ import { breakpointsTailwind, useBreakpoints } from "@vueuse/core"
 import { useService } from "dioc/vue"
 import { Pane, Splitpanes } from "splitpanes"
 import "splitpanes/dist/splitpanes.css"
-import {
-  computed,
-  onBeforeMount,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  watch,
-} from "vue"
+import { computed, onBeforeMount, onMounted, ref, watch } from "vue"
 import { RouterView, useRouter } from "vue-router"
 
-import { useI18n } from "~/composables/i18n"
 import { useToast } from "~/composables/toast"
 import { InvocationTriggers, defineActionHandler } from "~/helpers/actions"
-import {
-  hookKeybindingsListener,
-  setKeybindingsSuspended,
-} from "~/helpers/keybindings"
+import { hookKeybindingsListener } from "~/helpers/keybindings"
 import { applySetting, toggleSetting } from "~/newstore/settings"
 import { platform } from "~/platform"
 import { HoppSpotlightSessionEventData } from "~/platform/analytics"
-import { AIChatService } from "~/services/ai-chat.service"
-import { PersistenceService } from "~/services/persistence"
 import { SpotlightService } from "~/services/spotlight"
 import { UIExtensionService } from "~/services/ui-extension.service"
 
@@ -125,33 +102,13 @@ const breakpoints = useBreakpoints(breakpointsTailwind)
 const mdAndLarger = breakpoints.greater("md")
 
 const toast = useToast()
-const t = useI18n()
 
-const persistenceService = useService(PersistenceService)
 const spotlightService = useService(SpotlightService)
 const uiExtensionService = useService(UIExtensionService)
 
 const rootExtensionComponents = uiExtensionService.rootUIExtensionComponents
 
 const HAS_OPENED_SPOTLIGHT = useSetting("HAS_OPENED_SPOTLIGHT")
-
-// Fixed per platform; a platform that can't chat skips the assistant entirely.
-const hasAIChat = !!platform.experiments?.aiExperiments?.chat
-
-const workspaceOverlayComponent = platform.ui?.workspaceOverlayComponent
-const workspaceOverlayActive = ref(false)
-
-// Shortcuts, search and the assistant would act on the covered workspace.
-// Stopping the assistant's turn also declines a prompt its modal would show
-// above the overlay.
-const aiChat = hasAIChat ? useService(AIChatService) : null
-watch(workspaceOverlayActive, (active) => {
-  setKeybindingsSuspended(active)
-  if (!active) return
-  showSearch.value = false
-  aiChat?.stop()
-})
-onBeforeUnmount(() => setKeybindingsSuspended(false))
 
 onBeforeMount(() => {
   if (!mdAndLarger.value) {
@@ -165,36 +122,6 @@ onMounted(async () => {
   const replacedWindowError =
     await platform.instance?.takeReplacedWindowError?.()
   if (replacedWindowError) toast.error(replacedWindowError)
-
-  const cookiesAllowed =
-    (await persistenceService.getLocalConfig("cookiesAllowed")) === "yes"
-  const platformAllowsCookiePrompts =
-    platform.platformFeatureFlags.promptAsUsingCookies ?? true
-
-  if (!cookiesAllowed && platformAllowsCookiePrompts) {
-    toast.show(`${t("app.we_use_cookies")}`, {
-      duration: 0,
-      action: [
-        {
-          text: `${t("action.learn_more")}`,
-          onClick: async (_, toastObject) => {
-            await persistenceService.setLocalConfig("cookiesAllowed", "yes")
-            toastObject.goAway(0)
-            window
-              .open("https://docs.hoppscotch.io/support/privacy", "_blank")
-              ?.focus()
-          },
-        },
-        {
-          text: `${t("action.dismiss")}`,
-          onClick: async (_, toastObject) => {
-            await persistenceService.setLocalConfig("cookiesAllowed", "yes")
-            toastObject.goAway(0)
-          },
-        },
-      ],
-    })
-  }
 })
 
 watch(mdAndLarger, () => {
@@ -209,8 +136,6 @@ const spacerClass = computed(() =>
 )
 
 defineActionHandler("modals.search.toggle", (_, trigger) => {
-  if (workspaceOverlayActive.value) return
-
   const triggerMethodMap: Record<
     InvocationTriggers,
     HoppSpotlightSessionEventData["method"]

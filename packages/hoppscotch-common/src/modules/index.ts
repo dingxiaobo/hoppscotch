@@ -1,7 +1,17 @@
 import { App } from "vue"
-import { pipe } from "fp-ts/function"
-import * as A from "fp-ts/Array"
 import { RouteLocationNormalized, Router } from "vue-router"
+
+import dioc from "./dioc"
+import head from "./head"
+import i18n from "./i18n"
+import kernelInterceptors from "./kernel-interceptors"
+import loadingbar from "./loadingbar"
+import router from "./router"
+import theming from "./theming"
+import tippy from "./tippy"
+import toast from "./toast"
+import ui from "./ui"
+import vFocus from "./v-focus"
 
 export type HoppModule = {
   /**
@@ -51,9 +61,22 @@ export type HoppModule = {
 /**
  * All the modules Hoppscotch loads into the app
  */
-export const HOPP_MODULES = pipe(
-  import.meta.glob("@modules/*.ts", { eager: true }),
-  Object.values,
-  A.map(({ default: defaultVal }) => defaultVal as HoppModule),
-  A.filter((module) => !module.deprecated)
-)
+/**
+ * Explicit module list (local-only build).
+ *
+ * PWA service-worker registration and the release-notes "what's new" fetch
+ * are intentionally left out to avoid extra runtime network/worker overhead.
+ */
+export const HOPP_MODULES: HoppModule[] = [
+  dioc,
+  head,
+  i18n,
+  kernelInterceptors,
+  loadingbar,
+  router,
+  theming,
+  tippy,
+  toast,
+  ui,
+  vFocus,
+]

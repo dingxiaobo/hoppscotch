@@ -24,13 +24,9 @@ import { Ref } from "vue"
 
 import { map } from "fp-ts/Either"
 
-import { runPreRequestScript, runTestScript } from "@hoppscotch/js-sandbox/web"
 import { useSetting } from "~/composables/settings"
 import { getService } from "~/modules/dioc"
-import {
-  combineScriptsWithIIFE,
-  hasActualScript,
-} from "@hoppscotch/js-sandbox/scripting"
+import { hasActualScript } from "~/helpers/scripting"
 import { createHoppFetchHook } from "~/helpers/hopp-fetch"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
 import {
@@ -40,7 +36,6 @@ import {
   getGlobalVariables,
   SelectedEnvironmentIndex,
   setGlobalEnvVariables,
-  setSelectedEnvironmentIndex,
   updateEnvironment,
 } from "~/newstore/environments"
 import { platform } from "~/platform"
@@ -54,7 +49,6 @@ import {
   SecretVariable,
 } from "~/services/secret-environment.service"
 import { HoppTab } from "~/services/tab"
-import { updateTeamEnvironment } from "./backend/mutations/TeamEnvironment"
 import { createRESTNetworkRequestStream } from "./network"
 import { HoppRequestDocument } from "./tab/document"
 import { stripIterationVarsFromEnvs } from "./runner/iteration-vars"
@@ -369,7 +363,7 @@ const getEnvironmentVariableValue = (
 // (the GQL tab-connection service imports it from here)
 export { filterNonEmptyEnvironmentVariables }
 
-export const delegatePreRequestScriptRunner = (
+export const delegatePreRequestScriptRunner = async (
   request: HoppRESTRequest,
   envs: {
     global: Environment["variables"]
@@ -384,19 +378,30 @@ export const delegatePreRequestScriptRunner = (
   const target = experimentalScriptingSandbox ? "experimental" : "legacy"
 
   // Pre-request order: root → request.
-  const combinedScript = combineScriptsWithIIFE(
-    [...inheritedPreRequestScripts, preRequestScript],
-    target
-  )
+  const scripts = [...inheritedPreRequestScripts, preRequestScript]
 
-  // Short-circuit empty scripts to avoid unnecessary WASM initialization
+  // Short-circuit empty scripts to avoid unnecessary sandbox initialization.
+  if (!scripts.some(hasActualScript)) {
+    return E.right({
+      updatedEnvs: envs,
+      updatedCookies: cookies,
+    })
+  }
+
+  // Load the script tooling lazily — it carries a large runtime that isn't
+  // needed until a request actually runs pre-request scripts.
+  const [{ combineScriptsWithIIFE }, { runPreRequestScript }] =
+    await Promise.all([
+      import("@hoppscotch/js-sandbox/scripting"),
+      import("@hoppscotch/js-sandbox/web"),
+    ])
+
+  const combinedScript = combineScriptsWithIIFE(scripts, target)
   if (combinedScript.length === 0) {
-    return Promise.resolve(
-      E.right({
-        updatedEnvs: envs,
-        updatedCookies: cookies,
-      })
-    )
+    return E.right({
+      updatedEnvs: envs,
+      updatedCookies: cookies,
+    })
   }
 
   if (!experimentalScriptingSandbox) {
@@ -417,7 +422,7 @@ export const delegatePreRequestScriptRunner = (
   })
 }
 
-export const runPostRequestScript = (
+export const runPostRequestScript = async (
   envs: TestResult["envs"],
   request: HoppRESTRequest,
   response: HoppRESTResponse,
@@ -429,21 +434,32 @@ export const runPostRequestScript = (
   const target = experimentalScriptingSandbox ? "experimental" : "legacy"
 
   // Test order: request → root (reverse of pre-request).
-  const combinedScript = combineScriptsWithIIFE(
-    [testScript, ...inheritedTestScripts.slice().reverse()],
-    target
-  )
+  const scripts = [testScript, ...inheritedTestScripts.slice().reverse()]
 
-  // Short-circuit empty scripts to avoid unnecessary WASM initialization
+  // Short-circuit empty scripts to avoid unnecessary sandbox initialization.
+  if (!scripts.some(hasActualScript)) {
+    return E.right({
+      tests: { descriptor: "root", expectResults: [], children: [] },
+      envs,
+      consoleEntries: [],
+      updatedCookies: cookies,
+    } satisfies SandboxTestResult)
+  }
+
+  // Load the script tooling lazily — see delegatePreRequestScriptRunner.
+  const [{ combineScriptsWithIIFE }, { runTestScript }] = await Promise.all([
+    import("@hoppscotch/js-sandbox/scripting"),
+    import("@hoppscotch/js-sandbox/web"),
+  ])
+
+  const combinedScript = combineScriptsWithIIFE(scripts, target)
   if (combinedScript.length === 0) {
-    return Promise.resolve(
-      E.right({
-        tests: { descriptor: "root", expectResults: [], children: [] },
-        envs,
-        consoleEntries: [],
-        updatedCookies: cookies,
-      } satisfies SandboxTestResult)
-    )
+    return E.right({
+      tests: { descriptor: "root", expectResults: [], children: [] },
+      envs,
+      consoleEntries: [],
+      updatedCookies: cookies,
+    } satisfies SandboxTestResult)
   }
 
   if (!experimentalScriptingSandbox) {
@@ -799,38 +815,6 @@ export function updateEnvsAfterTestScript(
         id: "id" in env ? env.id : "",
         variables: selectedEnvVariables,
       })
-    } else if (initialEnvironmentIndex.type === "TEAM_ENV") {
-      // Use the initial environment name to avoid issues when environment changes during request execution
-      // adding a fallback to current environment name just in case so it's not null
-      const envName = initialEnvName ?? getCurrentEnvironment().name
-      // `updateEnvironments` above already returns wire-shaped variables
-      pipe(
-        updateTeamEnvironment(
-          JSON.stringify(selectedEnvVariables),
-          initialEnvironmentIndex.teamEnvID,
-          envName
-        )
-      )()
-
-      // Team envs have no local store dispatch (unlike `updateEnvironment` for
-      // MY_ENV), so `currentEnvironment$` — and the aggregate stream feeding the
-      // request field highlights/tooltips — would stay stale until the team-env
-      // subscription round-trips. Optimistically refresh the selected index so
-      // the new values show immediately. Guarded so a mid-request env switch
-      // isn't clobbered.
-      const selected = environmentsStore.value.selectedEnvironmentIndex
-      if (
-        selected.type === "TEAM_ENV" &&
-        selected.teamEnvID === initialEnvironmentIndex.teamEnvID
-      ) {
-        setSelectedEnvironmentIndex({
-          ...selected,
-          environment: {
-            ...selected.environment,
-            variables: selectedEnvVariables,
-          },
-        })
-      }
     }
   }
 }

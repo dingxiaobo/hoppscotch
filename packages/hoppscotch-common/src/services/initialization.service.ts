@@ -7,14 +7,9 @@ import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { GQLTabService } from "~/services/tab/graphql"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
 
-import { platform } from "~/platform"
-import { NativeKernelInterceptorService } from "~/platform/std/kernel-interceptors/native"
-
 import { performMigrations } from "~/helpers/migrations"
-import { initBackendGQLClient } from "~/helpers/backend/GQLClient"
 import { getKernelMode } from "@hoppscotch/kernel"
 import { diag } from "~/kernel/log"
-import { sync } from "~/lib/sync/defs"
 
 type InitEvent =
   | { type: "STORE_READY" }
@@ -22,13 +17,14 @@ type InitEvent =
   | { type: "PERSISTENCE_LATER_READY" }
   | { type: "TABS_READY" }
   | { type: "NATIVE_KERNEL_NETWORKING_READY" }
-  | { type: "AUTH_READY" }
-  | { type: "BACKEND_CLIENT_READY" }
-  | { type: "SYNC_READY" }
   | { type: "ALL_READY" }
 
 /**
  * Service responsible for coordinating the initialization sequence.
+ *
+ * This build is local-only: there is no Hoppscotch account, backend GraphQL
+ * client, cloud sync or team workspace initialization. Everything runs against
+ * local persistence.
  */
 export class InitializationService extends Service<InitEvent> {
   public static readonly ID = "INITIALIZATION_SERVICE"
@@ -38,10 +34,7 @@ export class InitializationService extends Service<InitEvent> {
     persistenceFirst: false,
     tabs: false,
     nativeKernelNetworking: false,
-    auth: false,
-    sync: false,
     persistenceLater: false,
-    backendClient: false,
   }
 
   private async initStore() {
@@ -84,39 +77,15 @@ export class InitializationService extends Service<InitEvent> {
 
   private async initNativeKernelNetworking() {
     const interceptorService = getService(KernelInterceptorService)
+    const { NativeKernelInterceptorService } = await import(
+      "~/platform/std/kernel-interceptors/native"
+    )
     const nativeInterceptorService = getService(NativeKernelInterceptorService)
     interceptorService.register(nativeInterceptorService)
     interceptorService.setActive("native")
 
     this.initState.nativeKernelNetworking = true
     this.emit({ type: "NATIVE_KERNEL_NETWORKING_READY" })
-  }
-
-  private async initAuth() {
-    if (
-      getKernelMode() === "desktop" &&
-      !this.initState.nativeKernelNetworking
-    ) {
-      throw new Error(
-        "Cannot initialize auth on desktop before native networking"
-      )
-    }
-
-    if (!this.initState.persistenceFirst || !this.initState.tabs) {
-      throw new Error("Cannot initialize auth before persistence and tabs")
-    }
-
-    await platform.auth.performAuthInit()
-
-    this.initState.auth = true
-    this.emit({ type: "AUTH_READY" })
-  }
-
-  private async initBackendClient() {
-    initBackendGQLClient()
-
-    this.initState.backendClient = true
-    this.emit({ type: "BACKEND_CLIENT_READY" })
   }
 
   private async initPersistenceLater() {
@@ -131,22 +100,6 @@ export class InitializationService extends Service<InitEvent> {
     this.emit({ type: "PERSISTENCE_LATER_READY" })
   }
 
-  private async initSync() {
-    if (!this.initState.auth) {
-      throw new Error("Cannot initialize remaining services before auth")
-    }
-
-    await Promise.all([
-      sync.settings.initSettingsSync(),
-      sync.collections.initCollectionsSync(),
-      sync.history.initHistorySync(),
-      sync.environments.initEnvironmentsSync(),
-      platform.analytics?.initAnalytics(),
-    ])
-
-    this.emit({ type: "SYNC_READY" })
-  }
-
   public async initPre() {
     diag("init", "initPre() start")
     await this.initStore()
@@ -159,18 +112,12 @@ export class InitializationService extends Service<InitEvent> {
       diag("init", "initPre() nativeKernelNetworking done")
     }
 
-    await this.initBackendClient()
-    diag("init", "initPre() backendClient done")
     await this.initTabs()
     diag("init", "initPre() tabs done, initPre complete")
   }
 
   public async initAuthAndSync() {
-    diag("init", "initAuthAndSync() start")
-    await this.initAuth()
-    diag("init", "initAuthAndSync() auth done")
-    await this.initSync()
-    diag("init", "initAuthAndSync() sync done, initAuthAndSync complete")
+    // No auth/backend/sync in local-only mode.
   }
 
   public async initPost() {

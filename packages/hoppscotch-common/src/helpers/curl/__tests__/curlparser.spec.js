@@ -1180,8 +1180,12 @@ describe("Parse curl command to Hopp REST Request", () => {
         return clone
       }
 
-      // Strip off _ref_id added by makeRESTRequest for equality check because it is generated randomly
-      expect(stripRefId(actual)).toEqual(stripRefId(response))
+      // Name defaults to a timestamp and _ref_id is random, so ignore both
+      // when comparing against the fixture which predates the timestamp name
+      expect(actual.name).toMatch(/^\d{14}$/)
+      expect(stripRefId({ ...actual, name: response.name })).toEqual(
+        stripRefId(response)
+      )
     })
   }
 })

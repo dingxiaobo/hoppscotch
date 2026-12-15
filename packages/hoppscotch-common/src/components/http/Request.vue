@@ -196,19 +196,6 @@
                     }
                   "
                 />
-                <hr />
-                <HoppSmartItem
-                  ref="copyRequestAction"
-                  :label="t('request.share_request')"
-                  :icon="IconShare2"
-                  :loading="fetchingShareLink"
-                  @click="
-                    () => {
-                      shareRequest()
-                      hide()
-                    }
-                  "
-                />
               </div>
             </template>
           </tippy>
@@ -242,11 +229,8 @@ import { useReadonlyStream, useStreamSubscriber } from "@composables/stream"
 import { useToast } from "@composables/toast"
 import { useVModel } from "@vueuse/core"
 import * as E from "fp-ts/Either"
-import { getTeamRequestSaveErrorMessage } from "~/helpers/error-messages"
 import { computed, ref, onUnmounted, watch } from "vue"
 import { defineActionHandler, invokeAction } from "~/helpers/actions"
-import { runMutation } from "~/helpers/backend/GQLClient"
-import { UpdateRequestDocument } from "~/helpers/backend/graphql"
 import { getPlatformSpecialKey as getSpecialKey } from "~/helpers/platformutils"
 import { runRESTRequest$ } from "~/helpers/RequestRunner"
 import { HoppRESTResponse } from "~/helpers/types/HoppRESTResponse"
@@ -257,7 +241,6 @@ import IconFileCode from "~icons/lucide/file-code"
 import IconFolderPlus from "~icons/lucide/folder-plus"
 import IconRotateCCW from "~icons/lucide/rotate-ccw"
 import IconSave from "~icons/lucide/save"
-import IconShare2 from "~icons/lucide/share-2"
 import { getDefaultRESTRequest } from "~/helpers/rest/default"
 import { RESTHistoryEntry, restHistory$ } from "~/newstore/history"
 import { platform } from "~/platform"
@@ -268,9 +251,8 @@ import { HoppTab } from "~/services/tab"
 import { HoppRequestDocument } from "~/helpers/tab/document"
 import { WorkspaceTabsService } from "~/services/tab/workspace-tabs"
 import { getMethodLabelColor } from "~/helpers/rest/labelColoring"
-import { WorkspaceService } from "~/services/workspace.service"
 import { KernelInterceptorService } from "~/services/kernel-interceptor.service"
-import { handleTokenValidation } from "~/helpers/handleTokenValidation"
+import { getUpdatedRequestTitle } from "~/helpers/request-title"
 
 const t = useI18n()
 const interceptorService = useService(KernelInterceptorService)
@@ -322,7 +304,6 @@ const saveTippyActions = ref<any | null>(null)
 const curl = ref<any | null>(null)
 const show = ref<any | null>(null)
 const clearAll = ref<any | null>(null)
-const copyRequestAction = ref<any | null>(null)
 const saveRequestAction = ref<any | null>(null)
 const urlInput = ref<{ focus: () => void } | null>(null)
 
@@ -335,8 +316,6 @@ const userHistories = computed(() => {
 const inspectionService = useService(InspectionService)
 
 const tabs = useService(WorkspaceTabsService)
-
-const workspaceService = useService(WorkspaceService)
 
 const newSendRequest = async () => {
   if (newEndpoint.value === "" || /^\s+$/.test(newEndpoint.value)) {
@@ -360,7 +339,7 @@ const newSendRequest = async () => {
     type: "HOPP_REQUEST_RUN",
     platform: "rest",
     strategy: interceptorService.current.value!.id,
-    workspaceType: workspaceService.currentWorkspace.value.type,
+    workspaceType: "personal",
   })
 
   const [cancel, streamPromise] = runRESTRequest$(tab)
@@ -470,6 +449,21 @@ function isCURL(curl: string) {
 
 const currentTabID = tabs.currentTabID.value
 
+// Keep auto-generated request titles in sync with the URL path
+watch(
+  () => tab.value.document.request.endpoint,
+  (newEndpoint, oldEndpoint) => {
+    const request = tab.value.document.request
+    const updatedTitle = getUpdatedRequestTitle({
+      currentTitle: request.name,
+      previousUrl: oldEndpoint,
+      nextUrl: newEndpoint,
+    })
+
+    if (updatedTitle !== null) request.name = updatedTitle
+  }
+)
+
 // Clear loading state when test results are set
 watch(
   () => tab.value.document.testResults,
@@ -527,23 +521,6 @@ const updateRESTResponse = (response: HoppRESTResponse | null) => {
   tab.value.document.response = response
 }
 
-const currentUser = useReadonlyStream(
-  platform.auth.getCurrentUserStream(),
-  platform.auth.getCurrentUser()
-)
-
-const fetchingShareLink = ref(false)
-
-const shareRequest = () => {
-  if (currentUser.value) {
-    invokeAction("share.request", {
-      request: tab.value.document.request,
-    })
-  } else {
-    invokeAction("modals.login.toggle")
-  }
-}
-
 const cycleUpMethod = () => {
   const currentIndex = methods.indexOf(newMethod.value)
   if (currentIndex === -1) {
@@ -571,9 +548,6 @@ const cycleDownMethod = () => {
 }
 
 const saveRequest = async () => {
-  const isValidToken = await handleTokenValidation()
-  if (!isValidToken) return
-
   const saveCtx = tab.value.document.saveContext
 
   if (!saveCtx) {
@@ -609,38 +583,7 @@ const saveRequest = async () => {
       tab.value.document.saveContext = undefined
       saveRequest()
     }
-  } else if (saveCtx.originLocation === "team-collection") {
-    const req = tab.value.document.request
 
-    // TODO: handle error case (NOTE: overwriteRequestTeams is async)
-    try {
-      platform.analytics?.logEvent({
-        type: "HOPP_SAVE_REQUEST",
-        platform: "rest",
-        createdNow: false,
-        workspaceType: "team",
-      })
-
-      runMutation(UpdateRequestDocument, {
-        requestID: saveCtx.requestID,
-        data: {
-          title: req.name,
-          request: JSON.stringify(req),
-        },
-      })().then((result) => {
-        if (E.isLeft(result)) {
-          toast.error(t(getTeamRequestSaveErrorMessage(result.left)))
-        } else {
-          tab.value.document.isDirty = false
-
-          toast.success(`${t("request.saved")}`)
-        }
-      })
-    } catch (error) {
-      showSaveRequestModal.value = true
-      toast.error(`${t("error.something_went_wrong")}`)
-      console.error(error)
-    }
   }
 }
 
@@ -651,7 +594,9 @@ defineActionHandler("request.send-cancel", () => {
   else cancelRequest()
 })
 defineActionHandler("request.reset", clearContent)
-defineActionHandler("request.share-request", shareRequest)
+defineActionHandler("request.share-request", () => {
+  // Sharing is disabled in local-only mode
+})
 defineActionHandler("request.method.next", cycleDownMethod)
 defineActionHandler("request.method.prev", cycleUpMethod)
 defineActionHandler("request-response.save", saveRequest)

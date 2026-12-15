@@ -1,14 +1,10 @@
-import { defineConfig, loadEnv, normalizePath } from "vite"
+import { defineConfig, loadEnv, type Plugin } from "vite"
 import { APP_INFO, META_TAGS } from "./meta"
-import { viteStaticCopy as StaticCopy } from "vite-plugin-static-copy"
-import generateSitemap from "vite-plugin-pages-sitemap"
 import HtmlConfig from "vite-plugin-html-config"
 import Vue from "@vitejs/plugin-vue"
 import VueI18n from "@intlify/unplugin-vue-i18n/vite"
 import Components from "unplugin-vue-components/vite"
 import Icons from "unplugin-icons/vite"
-import Inspect from "vite-plugin-inspect"
-import { VitePWA } from "vite-plugin-pwa"
 import Pages from "vite-plugin-pages"
 import Layouts from "vite-plugin-vue-layouts"
 import IconResolver from "unplugin-icons/resolver"
@@ -17,6 +13,48 @@ import * as path from "path"
 import Unfonts from "unplugin-fonts/vite"
 import legacy from "@vitejs/plugin-legacy"
 import ImportMetaEnv from "@import-meta-env/unplugin"
+
+
+// Swap online-only backend/team/doc/mock modules for a tiny local stub at
+// bundle time. Typechecking still uses the real modules; only the browser
+// runtime bundle is redirected.
+const LOCAL_ONLY_STUB_SUFFIXES = [
+  "helpers/backend/GQLClient",
+  "helpers/backend/graphql",
+  "helpers/backend/helpers",
+  "helpers/backend/mutations/",
+  "helpers/backend/queries/",
+  "helpers/backend/types/",
+  "helpers/teams/",
+  "services/team-collection.service",
+  "services/documentation.service",
+  "lib/sync/defs",
+  "composables/useMockServer",
+  "newstore/mockServers",
+]
+
+function localOnlyStubs(): Plugin {
+  const stubPath = path.resolve(__dirname, "./src/local-stubs/backend.ts")
+  return {
+    name: "hoppscotch-local-only-stubs",
+    enforce: "pre",
+    resolveId(source) {
+      const clean = source
+        .split("?")[0]
+        .replace(/\.(ts|js|vue)$/, "")
+      if (
+        LOCAL_ONLY_STUB_SUFFIXES.some((suffix) =>
+          suffix.endsWith("/")
+            ? clean.includes(suffix)
+            : clean.endsWith(suffix)
+        )
+      ) {
+        return stubPath
+      }
+      return null
+    },
+  }
+}
 
 const ENV = loadEnv("development", path.resolve(__dirname, "../../"), ["VITE_"])
 
@@ -37,7 +75,7 @@ export default defineConfig({
   },
   publicDir: path.resolve(__dirname, "../hoppscotch-common/public"),
   build: {
-    sourcemap: true,
+    sourcemap: process.env.HOPP_SOURCEMAP === "true",
     emptyOutDir: true,
     rollupOptions: {
       maxParallelFileOps: 2,
@@ -99,7 +137,7 @@ export default defineConfig({
     dedupe: ["vue"],
   },
   plugins: [
-    Inspect(), // go to url -> /__inspect
+    localOnlyStubs(),
     HtmlConfig({
       metas: META_TAGS(ENV),
     }),
@@ -108,22 +146,19 @@ export default defineConfig({
       routeStyle: "nuxt",
       dirs: ["../hoppscotch-common/src/pages", "./src/pages"],
       importMode: "async",
-      onRoutesGenerated(routes) {
-        generateSitemap({
-          routes,
-          nuxtStyle: true,
-          allowRobots: true,
-          dest: ".sitemap-gen",
-          hostname: ENV.VITE_BASE_URL,
-        })
-      },
-    }),
-    StaticCopy({
-      targets: [
-        {
-          src: normalizePath(path.resolve(__dirname, "./.sitemap-gen/*")),
-          dest: normalizePath(path.resolve(__dirname, "./dist")),
-        },
+      // Local-only build: exclude online account / share / docs pages
+      exclude: [
+        "node_modules",
+        ".git",
+        "**/__*__/**",
+        "**/profile.vue",
+        "**/profile/**",
+        "**/join-team.vue",
+        "**/enter.vue",
+        "**/r/**",
+        "**/e/**",
+        "**/view/**",
+        "**/device-login.vue",
       ],
     }),
     Layouts({
@@ -165,84 +200,6 @@ export default defineConfig({
         brands: FileSystemIconLoader(
           "../hoppscotch-common/assets/icons/brands"
         ),
-      },
-    }),
-    VitePWA({
-      useCredentials: true,
-      manifest: {
-        name: APP_INFO.name,
-        short_name: APP_INFO.name,
-        description: APP_INFO.shortDescription,
-        start_url: "/?source=pwa",
-        id: "/?source=pwa",
-        protocol_handlers: [
-          {
-            protocol: "web+hoppscotch",
-            url: "/%s",
-          },
-          {
-            protocol: "web+hopp",
-            url: "/%s",
-          },
-        ],
-        background_color: APP_INFO.app.background,
-        theme_color: APP_INFO.app.background,
-        icons: [
-          {
-            src: "/icons/pwa-16x16.png",
-            sizes: "16x16",
-            type: "image/png",
-          },
-          {
-            src: "/icons/pwa-32x32.png",
-            sizes: "32x32",
-            type: "image/png",
-          },
-          {
-            src: "/icons/pwa-128x128.png",
-            sizes: "128x128",
-            type: "image/png",
-          },
-          {
-            src: "/icons/pwa-192x192.png",
-            sizes: "192x192",
-            type: "image/png",
-          },
-          {
-            src: "/icons/pwa-256x256.png",
-            sizes: "256x256",
-            type: "image/png",
-          },
-          {
-            src: "/icons/pwa-512x512.png",
-            sizes: "512x512",
-            type: "image/png",
-          },
-          {
-            src: "/icons/pwa-1024x1024.png",
-            sizes: "1024x1024",
-            type: "image/png",
-          },
-        ],
-      },
-      registerType: "prompt",
-      workbox: {
-        cleanupOutdatedCaches: true,
-        maximumFileSizeToCacheInBytes: 15728640, // 15 MB
-        navigateFallbackDenylist: [
-          /robots.txt/,
-          /sitemap.xml/,
-          /discord/,
-          /telegram/,
-          /beta/,
-          /careers/,
-          /newsletter/,
-          /twitter/,
-          /github/,
-          /announcements/,
-          /admin/,
-          /backend/,
-        ],
       },
     }),
     Unfonts({

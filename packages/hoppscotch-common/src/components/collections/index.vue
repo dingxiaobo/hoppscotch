@@ -54,18 +54,14 @@
         displayModalImportExport(true, 'my-collections')
       "
       @duplicate-collection="duplicateCollection"
-      @open-documentation="openDocumentation"
-      @open-request-documentation="openRequestDocumentation"
       @duplicate-request="duplicateRequest"
       @duplicate-response="duplicateResponse"
       @edit-properties="editProperties"
-      @create-mock-server="createMockServer"
       @export-data="exportData"
       @remove-collection="removeCollection"
       @remove-folder="removeFolder"
       @remove-request="removeRequest"
       @remove-response="removeResponse"
-      @share-request="shareRequest"
       @add-example="addExample"
       @select="selectPicked"
       @select-response="selectResponse"
@@ -75,66 +71,6 @@
       @update-collection-order="updateCollectionOrder"
     />
 
-    <CollectionsTeamCollections
-      v-else
-      :collections-type="collectionsType"
-      :team-collection-list="
-        filterTexts.length > 0 ? teamsSearchResults : teamCollections
-      "
-      :team-loading-collections="
-        filterTexts.length > 0
-          ? collectionsBeingLoadedFromSearch
-          : teamCollectionService.loadingCollections.value
-      "
-      :filter-text="filterTexts"
-      :export-loading="exportLoading"
-      :duplicate-request-loading="duplicateRequestLoading"
-      :duplicate-collection-loading="duplicateCollectionLoading"
-      :save-request="saveRequest"
-      :picked="picked"
-      :collection-move-loading="collectionMoveLoading"
-      :request-move-loading="requestMoveLoading"
-      @add-request="addRequest"
-      @add-gql-request="addGqlRequest"
-      @add-folder="addFolder"
-      @collection-click="handleCollectionClick"
-      @duplicate-collection="duplicateCollection"
-      @duplicate-request="duplicateRequest"
-      @duplicate-response="duplicateResponse"
-      @drop-request="dropRequest"
-      @drop-collection="dropCollection"
-      @display-modal-add="displayModalAdd(true)"
-      @display-modal-import-export="displayModalImportExport(true)"
-      @edit-collection="editCollection"
-      @edit-folder="editFolder"
-      @edit-request="editRequest"
-      @edit-response="editResponse"
-      @edit-properties="editProperties"
-      @open-documentation="openDocumentation"
-      @open-request-documentation="openRequestDocumentation"
-      @create-mock-server="createTeamMockServer"
-      @export-data="exportData"
-      @expand-team-collection="expandTeamCollection"
-      @remove-collection="removeCollection"
-      @remove-folder="removeFolder"
-      @remove-request="removeRequest"
-      @remove-response="removeResponse"
-      @add-example="addExample"
-      @run-collection="
-        runCollectionHandler({
-          type: 'team-collections',
-          collectionID: $event.collectionID,
-          path: $event.path,
-        })
-      "
-      @share-request="shareRequest"
-      @select-request="selectRequest"
-      @sort-collections="sortCollections"
-      @select-response="selectResponse"
-      @select="selectPicked"
-      @update-request-order="updateRequestOrder"
-      @update-collection-order="updateCollectionOrder"
-    />
     <div
       class="py-15 hidden flex-1 flex-col items-center justify-center bg-primaryDark px-4 text-secondaryLight"
       :class="{
@@ -243,17 +179,13 @@
       @resolve="resolveConfirmModal"
     />
 
-    <CollectionsImportExport
+    <component :is="CollectionsImportExportAsync"
       v-if="showModalImportExport"
       :collections-type="collectionsType"
       @hide-modal="displayModalImportExport(false)"
     />
 
-    <TeamsAdd
-      :show="showTeamModalAdd"
-      @hide-modal="displayTeamModalAdd(false)"
-    />
-    <CollectionsProperties
+    <component :is="CollectionsPropertiesAsync"
       v-model="collectionPropertiesModalActiveTab"
       :show="showModalEditProperties"
       :editing-properties="editingProperties"
@@ -267,36 +199,13 @@
       @hide-modal="displayModalEditProperties(false)"
       @set-collection-properties="setCollectionProperties"
     />
-    <CollectionsDocumentation
-      v-if="showModalDocumentation"
-      :show="showModalDocumentation"
-      :path-or-i-d="editingCollectionPath"
-      :collection="editingCollection"
-      :collection-i-d="editingCollectionID ?? undefined"
-      :folder-path="editingFolderPath"
-      :request-index="editingRequestIndex"
-      :request-i-d="editingRequestID"
-      :request="editingRequest"
-      :is-team-collection="editingCollectionIsTeam"
-      :team-i-d="
-        collectionsType.type === 'team-collections'
-          ? collectionsType.selectedTeam?.teamID
-          : undefined
-      "
-      :has-team-write-access="
-        hasTeamWriteAccess || collectionsType.type === 'my-collections'
-      "
-      @hide-modal="displayModalDocumentation(false)"
-    />
-
     <!-- `selectedCollectionID` is guaranteed to be a string when `showCollectionsRunnerModal` is `true` -->
-    <HttpTestRunnerModal
+    <component :is="HttpTestRunnerModalAsync"
       v-if="showCollectionsRunnerModal && collectionRunnerData"
       :collection-runner-data="collectionRunnerData"
       @hide-modal="showCollectionsRunnerModal = false"
     />
 
-    <MockServerConfigureMockServerModal />
   </div>
 </template>
 
@@ -322,7 +231,7 @@ import { getDefaultGQLRequest } from "~/helpers/graphql/default"
 import { parse as parseGQLDocument } from "graphql"
 import type { OperationDefinitionNode } from "graphql"
 import { useService } from "dioc/vue"
-import { stripJsonSerializedModulePrefix } from "@hoppscotch/js-sandbox/scripting"
+import { stripJsonSerializedModulePrefix } from "~/helpers/scripting"
 
 import * as TE from "fp-ts/TaskEither"
 import * as E from "fp-ts/Either"
@@ -333,7 +242,15 @@ import { flow } from "fp-ts/function"
 
 import yaml from "js-yaml"
 import { cloneDeep, debounce, isEqual } from "lodash-es"
-import { PropType, computed, nextTick, onMounted, ref, watch } from "vue"
+import {
+  PropType,
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onMounted,
+  ref,
+  watch,
+} from "vue"
 import { useReadonlyStream } from "~/composables/stream"
 import { defineActionHandler, invokeAction } from "~/helpers/actions"
 import { GQLError, runMutation } from "~/helpers/backend/GQLClient"
@@ -428,6 +345,16 @@ import {
 
 const t = useI18n()
 const toast = useToast()
+const CollectionsImportExportAsync = defineAsyncComponent(
+  () => import("./ImportExport.vue")
+)
+const CollectionsPropertiesAsync = defineAsyncComponent(
+  () => import("./Properties.vue")
+)
+const HttpTestRunnerModalAsync = defineAsyncComponent(
+  () => import("../http/test/RunnerModal.vue")
+)
+
 const tabs = useService(WorkspaceTabsService)
 
 const props = defineProps({
@@ -1301,46 +1228,6 @@ const updateEditingCollection = async (newName: string) => {
       )
     )()
   }
-}
-
-const createMockServer = (payload: {
-  collectionIndex: string
-  collection: HoppCollection
-}) => {
-  // Import the mock server store dynamically to avoid circular dependencies
-  import("~/newstore/mockServers").then(({ showCreateMockServerModal$ }) => {
-    let collectionID = payload.collection.id ?? payload.collection._ref_id
-
-    // If this is a child collection (folder), we need to get the root collection ID
-    if (payload.collectionIndex.includes("/")) {
-      // Extract the root collection index from the path (e.g., "0/1/2" -> "0")
-      const rootIndex = payload.collectionIndex.split("/")[0]
-      const rootCollection = myCollections.value[parseInt(rootIndex)]
-      if (rootCollection) {
-        collectionID = rootCollection.id ?? rootCollection._ref_id
-      }
-    }
-
-    showCreateMockServerModal$.next({
-      show: true,
-      collectionID: collectionID,
-      collectionName: payload.collection.name,
-    })
-  })
-}
-
-const createTeamMockServer = (payload: {
-  collectionID: string
-  collection: TeamCollection
-}) => {
-  // Import the mock server store dynamically to avoid circular dependencies
-  import("~/newstore/mockServers").then(({ showCreateMockServerModal$ }) => {
-    showCreateMockServerModal$.next({
-      show: true,
-      collectionID: payload.collectionID,
-      collectionName: payload.collection.title,
-    })
-  })
 }
 
 const editFolder = (payload: {
