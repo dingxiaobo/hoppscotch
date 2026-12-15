@@ -96,17 +96,20 @@ jobs:
             }
             fs.writeFileSync(p, JSON.stringify(config, null, 2))
           '
-          pnpm exec tauri build --target aarch64-apple-darwin -b dmg
+          pnpm exec tauri build --target aarch64-apple-darwin -b app
 
       - name: Prepare artifact
         run: |
           mkdir -p dist
-          cp "$DESKTOP_PATH"/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg \
-            dist/Hoppscotch_SelfHost_mac_aarch64.dmg
+          # The .app bundle is produced by Tauri; zip it with ditto so bundle
+          # metadata/symlinks survive and no Finder/hdiutil DMG step is needed.
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$DESKTOP_PATH/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Hoppscotch.app" \
+            "dist/Hoppscotch_SelfHost_mac_aarch64.app.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: hoppscotch-local-macos-arm64
-          path: dist/Hoppscotch_SelfHost_mac_aarch64.dmg
+          path: dist/Hoppscotch_SelfHost_mac_aarch64.app.zip
           if-no-files-found: error
