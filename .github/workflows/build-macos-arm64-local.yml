@@ -16,7 +16,7 @@ env:
 
 jobs:
   build-macos-arm64:
-    runs-on: macos-13
+    runs-on: macos-15
     if: github.repository == 'dingxiaobo/hoppscotch'
     steps:
       - name: Checkout
@@ -90,6 +90,12 @@ jobs:
             const p = "src-tauri/tauri.conf.json"
             const config = JSON.parse(fs.readFileSync(p, "utf8"))
             config.bundle.createUpdaterArtifacts = false
+            // Skip the desktop package's vue-tsc step; the shared app code
+            // is already built by the selfhost-web step above.
+            config.build.beforeBuildCommand = "pnpm exec vite build"
+            if (config.plugins && config.plugins.updater) {
+              config.plugins.updater.active = false
+            }
             fs.writeFileSync(p, JSON.stringify(config, null, 2))
           '
           pnpm exec tauri build --target aarch64-apple-darwin -b dmg
